@@ -1,0 +1,42 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_24-eeecedd9b4fcbf457dbb2cbfbefdf79910449650",
+  "solcVersion": "0.8.24",
+  "solcLongVersion": "0.8.24+commit.e11b9ed9",
+  "compilerType": "solc",
+  "userSourceNameMap": {
+    "contracts/PharmaSupplyChain.sol": "project/contracts/PharmaSupplyChain.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/PharmaSupplyChain.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\n/**\n * Minimal custody + provenance registry for pharmaceutical batches.\n *\n * - Each batch is identified by a bytes32 batchId (e.g. keccak256(manufacturer + lot + timestamp)).\n * - Rich metadata (product details, documents, IoT logs) should live off-chain;\n *   this contract anchors an immutable metadata hash per batch for integrity.\n */\ncontract PharmaSupplyChain {\n    enum Role {\n        None,\n        Manufacturer,\n        Distributor,\n        Retailer,\n        Regulator\n    }\n\n    struct Batch {\n        address manufacturer;\n        address currentOwner;\n        uint64 createdAt;\n        bool recalled;\n        bytes32 metadataHash; // hash of off-chain metadata JSON\n    }\n\n    mapping(bytes32 => Batch) private batches;\n    mapping(address => Role) public roles;\n\n    event RoleGranted(address indexed account, Role role);\n    event BatchCreated(\n        bytes32 indexed batchId,\n        address indexed manufacturer,\n        address indexed owner,\n        bytes32 metadataHash\n    );\n    event BatchTransferred(\n        bytes32 indexed batchId,\n        address indexed from,\n        address indexed to\n    );\n    event MetadataHashUpdated(bytes32 indexed batchId, bytes32 metadataHash);\n    event Recalled(bytes32 indexed batchId, bool recalled);\n\n    error NotAuthorized();\n    error BatchAlreadyExists();\n    error BatchNotFound();\n    error NotCurrentOwner();\n\n    modifier onlyRegulator() {\n        if (roles[msg.sender] != Role.Regulator) revert NotAuthorized();\n        _;\n    }\n\n    modifier batchExists(bytes32 batchId) {\n        if (batches[batchId].createdAt == 0) revert BatchNotFound();\n        _;\n    }\n\n    constructor() {\n        // For local dev: deployer starts as regulator/admin.\n        roles[msg.sender] = Role.Regulator;\n        emit RoleGranted(msg.sender, Role.Regulator);\n    }\n\n    function grantRole(address account, Role role) external onlyRegulator {\n        roles[account] = role;\n        emit RoleGranted(account, role);\n    }\n\n    function createBatch(bytes32 batchId, bytes32 metadataHash) external {\n        if (roles[msg.sender] != Role.Manufacturer) revert NotAuthorized();\n        if (batches[batchId].createdAt != 0) revert BatchAlreadyExists();\n\n        batches[batchId] = Batch({\n            manufacturer: msg.sender,\n            currentOwner: msg.sender,\n            createdAt: uint64(block.timestamp),\n            recalled: false,\n            metadataHash: metadataHash\n        });\n\n        emit BatchCreated(batchId, msg.sender, msg.sender, metadataHash);\n    }\n\n    function transferBatch(bytes32 batchId, address to) external batchExists(batchId) {\n        Batch storage b = batches[batchId];\n        if (b.currentOwner != msg.sender) revert NotCurrentOwner();\n        if (to == address(0)) revert NotAuthorized();\n\n        b.currentOwner = to;\n        emit BatchTransferred(batchId, msg.sender, to);\n    }\n\n    function setMetadataHash(bytes32 batchId, bytes32 metadataHash)\n        external\n        batchExists(batchId)\n    {\n        Batch storage b = batches[batchId];\n\n        // Manufacturer can update (e.g. append documents) until batch is recalled.\n        // Regulator can always update in case of enforcement.\n        if (msg.sender != b.manufacturer && roles[msg.sender] != Role.Regulator) {\n            revert NotAuthorized();\n        }\n        if (b.recalled && roles[msg.sender] != Role.Regulator) revert NotAuthorized();\n\n        b.metadataHash = metadataHash;\n        emit MetadataHashUpdated(batchId, metadataHash);\n    }\n\n    function setRecalled(bytes32 batchId, bool recalled) external onlyRegulator batchExists(batchId) {\n        batches[batchId].recalled = recalled;\n        emit Recalled(batchId, recalled);\n    }\n\n    function getBatch(bytes32 batchId)\n        external\n        view\n        batchExists(batchId)\n        returns (\n            address manufacturer,\n            address currentOwner,\n            uint64 createdAt,\n            bool recalled,\n            bytes32 metadataHash\n        )\n    {\n        Batch storage b = batches[batchId];\n        return (b.manufacturer, b.currentOwner, b.createdAt, b.recalled, b.metadataHash);\n    }\n}\n\n"
+      }
+    }
+  }
+}

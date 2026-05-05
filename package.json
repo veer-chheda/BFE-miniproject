@@ -1,0 +1,26 @@
+{
+  "name": "bfe",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "chain": "npm run node -w contracts",
+    "deploy": "npm run build -w contracts && npm run deploy:local -w contracts",
+    "local:setup": "npm run build -w contracts && node scripts/local-setup.mjs",
+    "dev": "npm run dev -w frontend",
+    "test": "echo \"no tests\" && exit 0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "private": true,
+  "workspaces": [
+    "contracts",
+    "backend",
+    "frontend"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
